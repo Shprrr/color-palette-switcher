@@ -1,0 +1,77 @@
+﻿@using SixLabors.ImageSharp
+@using SixLabors.ImageSharp.Formats.Png
+@using SixLabors.ImageSharp.PixelFormats
+@using SixLabors.ImageSharp.Processing
+
+@page "/"
+
+@inject HttpClient Http
+
+<PageTitle>Kirby Super Star</PageTitle>
+
+<h1>Kirby Super Star</h1>
+
+@if (!isLoaded)
+{
+    <p>@message</p>
+    return;
+}
+
+<div>
+    <span>Original</span>
+    <img src="img/data/Kirby Super Star.png" alt="Kirby Super Star" class="sprite" />
+</div>
+<div>
+    <span>Modified</span>
+    <img src="@imageUrl" alt="Kirby Super Star" class="sprite" />
+</div>
+
+@code {
+    private bool isLoaded = false;
+    private string message = "Loading image...";
+
+    private string imageUrl = string.Empty;
+
+    // Version ImageSharp
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        // Load the image using ImageSharp.
+        using Stream imageStream = await Http.GetStreamAsync("img/data/Kirby Super Star.png");
+        using Image<Rgba32> image = Image.Load<Rgba32>(imageStream);
+
+        // Perform image processing.
+        if (image.Metadata.GetPngMetadata().ColorType == PngColorType.Palette && image.Metadata.GetPngMetadata().ColorTable is ReadOnlyMemory<Color> palette)
+        {
+            var newPalette = palette.ToArray().ToList();
+            Dictionary<Rgba32, Color> colorMap = newPalette.ToDictionary(c => c.ToPixel<Rgba32>(), c => c);
+
+            colorMap[newPalette[2]] = Color.Green;
+            newPalette[2] = Color.Green; // Change the second color in the palette to green
+
+            image.Metadata.GetPngMetadata().ColorTable = newPalette.ToArray();
+
+            image.ProcessPixelRows(accessor =>
+            {
+                for (int y = 0; y < accessor.Height; y++)
+                {
+                    var row = accessor.GetRowSpan(y);
+                    foreach (ref var pixel in row)
+                    {
+                        pixel = colorMap[pixel];
+                    }
+                }
+            });
+
+            imageUrl = image.ToBase64String(PngFormat.Instance);
+
+            message = "";
+            isLoaded = true;
+        }
+        else
+        {
+            message = "Image is not in the expected format.";
+        }
+    }
+}
