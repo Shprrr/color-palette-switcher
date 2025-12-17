@@ -1,0 +1,73 @@
+﻿@using SixLabors.ImageSharp
+@using SixLabors.ImageSharp.PixelFormats
+@using System.Linq.Expressions
+@using System.Reflection
+<div>
+    <label for="red">Red:</label>
+    <input type="number" id="red" @bind="Red" min="0" max="255" />
+
+    <label for="green">Green:</label>
+    <input type="number" id="green" @bind="Green" min="0" max="255" />
+
+    <label for="blue">Blue:</label>
+    <input type="number" id="blue" @bind="Blue" min="0" max="255" />
+
+    <span class="result-color" style="background-color: rgb(@Red, @Green, @Blue);">
+        Selected Color
+    </span>
+</div>
+
+@code {
+#pragma warning disable CS0649 // Field is assigned by Expression
+    private byte _red;
+    private byte _green;
+    private byte _blue;
+#pragma warning restore CS0649
+
+    public byte Red
+    {
+        get { return _red; }
+        set { NotifyColorChanged(() => _red, value); }
+    }
+
+    public byte Green
+    {
+        get { return _green; }
+        set { NotifyColorChanged(() => _green, value); }
+    }
+
+    public byte Blue
+    {
+        get { return _blue; }
+        set { NotifyColorChanged(() => _blue, value); }
+    }
+
+    private void NotifyColorChanged(Expression<Func<byte>> propertyChanged, byte valueChanged)
+    {
+        if (propertyChanged.Compile().Invoke() == valueChanged)
+            return; // Not modified
+
+        Expression.Lambda<Action>(Expression.Assign(propertyChanged.Body, Expression.Constant(valueChanged))).Compile()();
+        OnChange.InvokeAsync(new ColorChangedEventArgs(Red, Green, Blue));
+        StateHasChanged();
+    }
+
+    [Parameter]
+    public EventCallback<ColorChangedEventArgs> OnChange { get; set; }
+    public record ColorChangedEventArgs(byte Red, byte Green, byte Blue);
+
+    public Color ToColor() => Color.FromRgb(Red, Green, Blue);
+
+    public void SetColor(Color color)
+    {
+        Rgba32 rgba32 = color.ToPixel<Rgba32>();
+
+        if (Red == rgba32.R && Green == rgba32.G && Blue == rgba32.B)
+            return; // Not modified
+
+        Red = rgba32.R;
+        Green = rgba32.G;
+        Blue = rgba32.B;
+        StateHasChanged();
+    }
+}

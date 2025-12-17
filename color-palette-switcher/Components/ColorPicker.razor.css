@@ -1,0 +1,7 @@
+﻿.result-color {
+    display: inline-block;
+    width: 120px;
+    height: 1.5em;
+    border: 1px solid black;
+    text-align: center;
+}
