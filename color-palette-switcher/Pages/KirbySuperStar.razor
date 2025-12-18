@@ -25,7 +25,7 @@
 <div>
     <span>Color Palette</span>
     <ol>
-        <li><ColorPicker @ref="color1" onchange="OnColorChanged" /></li>
+        <li><ColorPicker @ref="color2" onchange="OnColorChanged" /></li>
     </ol>
 </div>
 <div>
@@ -35,44 +35,28 @@
 
 @code {
     private bool isLoaded = false;
+    private bool isInitialized = false;
     private string message = "Loading image...";
 
+    private byte[] imageBytes = [];
     private string imageUrl = string.Empty;
     private ColorMap colorMap = [];
 
-    [AllowNull] private ColorPicker color1;
+    [AllowNull] private ColorPicker color2;
 
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
 
         // Load the image using ImageSharp.
-        using Stream imageStream = await Http.GetStreamAsync("img/data/Kirby Super Star.png");
-        using Image<Rgba32> image = Image.Load<Rgba32>(imageStream);
+        imageBytes = await Http.GetByteArrayAsync("img/data/Kirby Super Star.png");
+        using Image<Rgba32> image = Image.Load<Rgba32>(imageBytes);
 
         // Perform image processing.
         if (image.Metadata.GetPngMetadata().ColorType == PngColorType.Palette && image.Metadata.GetPngMetadata().ColorTable is ReadOnlyMemory<Color> palette)
         {
             var newPalette = palette.ToArray();
             colorMap = new(newPalette.Select((color, index) => (color, index)).ToDictionary(c => new IndexedColor(c.index, c.color.ToPixel<Rgba32>()), c => c.color));
-
-            // Match inital color.
-            colorMap[newPalette[2]] = Color.Black;
-            newPalette[2] = Color.Black;
-
-            image.Metadata.GetPngMetadata().ColorTable = newPalette.ToArray();
-
-            image.ProcessPixelRows(accessor =>
-            {
-                for (int y = 0; y < accessor.Height; y++)
-                {
-                    var row = accessor.GetRowSpan(y);
-                    foreach (ref var pixel in row)
-                    {
-                        pixel = colorMap[pixel];
-                    }
-                }
-            });
 
             imageUrl = image.ToBase64String(PngFormat.Instance);
 
@@ -85,18 +69,27 @@
         }
     }
 
-    private async Task UpdateImageAsync()
+    protected override void OnAfterRender(bool firstRender)
+    {
+        base.OnAfterRender(firstRender);
+
+        if (isInitialized || color2 == null) return;
+
+        color2.SetColor(colorMap[2]);
+        isInitialized = true;
+    }
+
+    private void UpdateImage()
     {
         // Load the image using ImageSharp.
-        using Stream imageStream = await Http.GetStreamAsync("img/data/Kirby Super Star.png");
-        using Image<Rgba32> image = Image.Load<Rgba32>(imageStream);
+        using Image<Rgba32> image = Image.Load<Rgba32>(imageBytes);
 
         // Perform image processing.
-        if (image.Metadata.GetPngMetadata().ColorType == PngColorType.Palette && image.Metadata.GetPngMetadata().ColorTable is ReadOnlyMemory<Color> palette)
+        if (image.Metadata.GetPngMetadata().ColorTable is ReadOnlyMemory<Color> palette)
         {
             var newPalette = palette.ToArray();
 
-            Color newColor = color1.ToColor();
+            Color newColor = color2.ToColor();
             colorMap[2] = newColor;
             newPalette[2] = newColor;
 
@@ -118,7 +111,7 @@
         }
     }
 
-    private Task OnColorChanged(ColorPicker.ColorChangedEventArgs eventArgs) => UpdateImageAsync();
+    private void OnColorChanged(ColorPicker.ColorChangedEventArgs eventArgs) => UpdateImage();
 
     private class ColorMap : Dictionary<IndexedColor, Color>
     {
